@@ -2,7 +2,8 @@
 // UC-LOT View Parking Lot Details
 // Shows one lot; Lot Managers can edit or delete it, Drivers can reserve it
 
-require_once __DIR__ . '/../includes/session.php';
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['manager', 'driver']);
 require_once __DIR__ . '/lot-data.php';
 
 // Find the lot from the ID in the URL

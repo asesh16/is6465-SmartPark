@@ -2,6 +2,8 @@
 // UC-RES-04: Cancel Parking Reservation
 // Retrieve a confirmed reservation before cancellation
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['driver']);
 require_once __DIR__ . '/reservation-data.php';
 
 // Get the reservation ID from the URL

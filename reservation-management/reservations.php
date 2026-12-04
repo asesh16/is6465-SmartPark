@@ -2,6 +2,8 @@
 // UC-RES-02: View Parking Reservations
 // Load shared reservation data from the PHP session
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['manager', 'driver']);
 require_once __DIR__ . '/reservation-data.php';
 ?>
 

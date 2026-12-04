@@ -2,6 +2,8 @@
 // UC-RES-03: Edit Parking Reservation
 // Retrieve an existing reservation for editing
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['driver']);
 require_once __DIR__ . '/reservation-data.php';
 
 // Get the reservation ID from the URL or the returning form

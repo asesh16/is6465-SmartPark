@@ -1,7 +1,8 @@
 <?php
 // UC-LOT Add Parking Lot
 // Only Lot Managers may use this page
-require_once __DIR__ . '/../includes/require-manager.php';
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['manager']);
 require_once __DIR__ . '/lot-data.php';
 
 $location = '';

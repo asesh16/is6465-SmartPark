@@ -2,6 +2,8 @@
 // UC-RES-01: Create Parking Reservation
 // Load shared reservation data and PHP session
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['driver']);
 require_once __DIR__ . '/reservation-data.php';
 
 // Fill the form when returning from the summary (Back to Edit)

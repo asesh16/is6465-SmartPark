@@ -2,6 +2,8 @@
 // UC-RES-01: Reservation Summary
 // Receive information from Create Parking Reservation
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['driver']);
 require_once __DIR__ . '/reservation-data.php';
 
 // Only accept form submissions using POST

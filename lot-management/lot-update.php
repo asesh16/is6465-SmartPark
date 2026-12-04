@@ -1,7 +1,8 @@
 <?php
 // UC-LOT Update Parking Lot
 // Only Lot Managers may use this page
-require_once __DIR__ . '/../includes/require-manager.php';
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['manager']);
 require_once __DIR__ . '/../reservation-management/reservation-data.php';
 
 // Find the lot to edit from the URL or the submitted form

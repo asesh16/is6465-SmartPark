@@ -2,6 +2,8 @@
 // UC-RES-04: Process Parking Reservation Cancellation
 // Change reservation status without deleting the record
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['driver']);
 require_once __DIR__ . '/reservation-data.php';
 
 // Only accept cancellation requests submitted through POST

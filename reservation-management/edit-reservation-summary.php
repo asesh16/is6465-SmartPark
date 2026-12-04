@@ -2,6 +2,8 @@
 // UC-RES-03: Review Reservation Changes
 // Validate proposed changes, recalculate the cost, and ask the driver to confirm
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['driver']);
 require_once __DIR__ . '/reservation-data.php';
 
 // Only accept POST requests from the Edit Reservation form
