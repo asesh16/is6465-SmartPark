@@ -2,6 +2,8 @@
 // UC-RES-01: Confirm Parking Reservation
 // Save a validated reservation and display confirmation
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['driver']);
 require_once __DIR__ . '/reservation-data.php';
 require_once __DIR__ . '/../includes/error-page.php';
 

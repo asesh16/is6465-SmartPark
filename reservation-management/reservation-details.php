@@ -1,6 +1,9 @@
 <?php
 // UC-RES-02: View Reservation Details
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['manager', 'driver']);
+
 // Load shared reservation data from the PHP session
 require_once __DIR__ . '/reservation-data.php';
 

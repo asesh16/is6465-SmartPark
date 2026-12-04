@@ -2,8 +2,16 @@
 // SmartPark shared reservation data
 // Used by all Parking Reservation Management pages
 
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+
 // Start the shared SmartPark session (also loads the logged-in user)
 require_once __DIR__ . '/../includes/session.php';
+
+// TODO: Once reservations use the database, filter driver rows by UserID = current_user_id();
+// managers may see all rows.
 
 // Parking lots and hourly rates come from Parking Lot Management
 require_once __DIR__ . '/../lot-management/lot-data.php';

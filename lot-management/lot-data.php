@@ -4,6 +4,11 @@
 // Lots are kept in the PHP session so Add, Update, and Delete work
 // until a database is connected.
 
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+
 require_once __DIR__ . '/../includes/session.php';
 
 // Initialize sample lots only once per session

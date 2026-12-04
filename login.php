@@ -1,76 +1,93 @@
 <?php
-// SmartPark Login
-// Checks the form, remembers the chosen role in the session,
-// and sends the user to the starting page for that role.
-// Note: passwords are not checked against stored accounts yet.
+// Authenticate the submitted username or email against the users table.
 
 require_once __DIR__ . '/includes/session.php';
+require_once __DIR__ . '/security/csrf.php';
 
-// Starting page for each role
 $roleHomePages = [
-    'driver'  => 'reservation-management/reservations.php',
-    'manager' => 'lot-management/lot-list.php'
+    'driver' => 'reservation-management/reservations.php',
+    'manager' => 'lot-management/lot-list.php',
 ];
-
 $errors = [];
-$email = '';
+$databaseError = '';
+$identity = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $submittedIdentity = $_POST['identity'] ?? '';
+    $submittedPassword = $_POST['password'] ?? '';
+    $identity = is_string($submittedIdentity) ? trim($submittedIdentity) : '';
+    $identityTooLong = strlen($identity) > 254;
+    $identity = substr($identity, 0, 254);
+    $password = is_string($submittedPassword) ? $submittedPassword : '';
 
-    // Receive the login form fields
-    $email = trim($_POST['email'] ?? '');
-    $password = $_POST['password'] ?? '';
-    $role = $_POST['role'] ?? '';
+    if (!csrf_verify()) {
+        $errors[] = 'Your login form expired. Please reload the page and try again.';
+    } elseif ($identity === '' || $identityTooLong || $password === '' || strlen($password) > 1024) {
+        $errors[] = 'Invalid username or password';
+    } else {
+        $connectionFile = __DIR__ . '/db/connection.php';
 
-    // Validate the email address
-    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = 'Please enter a valid email address.';
-    }
+        if (!is_file($connectionFile)) {
+            $databaseError = 'Login is temporarily unavailable because the database is not configured.';
+        } else {
+            try {
+                require_once $connectionFile;
 
-    // Validate the password length
-    if (strlen($password) < 8) {
-        $errors[] = 'Passwords must be at least 8 characters.';
-    }
+                if (!isset($pdo) || !($pdo instanceof PDO)) {
+                    $databaseError = 'Login is temporarily unavailable because the database is not configured.';
+                } else {
+                    $statement = $pdo->prepare(
+                        'SELECT `UserID`, `Username`, `Name`, `Email`, `PasswordHash`, `Role`
+                         FROM users
+                         WHERE `Username` = ? OR `Email` = ?
+                         LIMIT 1'
+                    );
+                    $statement->execute([$identity, $identity]);
+                    $user = $statement->fetch(PDO::FETCH_ASSOC);
 
-    // Validate the selected role
-    if (!array_key_exists($role, $roleHomePages)) {
-        $errors[] = 'Please choose Driver or Lot Manager.';
-    }
+                    if (
+                        $user !== false
+                        && isset($roleHomePages[$user['Role']])
+                        && password_verify($password, $user['PasswordHash'])
+                    ) {
+                        session_regenerate_id(true);
+                        unset($_SESSION['csrf_token']);
+                        $_SESSION['user'] = [
+                            'id' => (int) $user['UserID'],
+                            'username' => $user['Username'],
+                            'name' => $user['Name'],
+                            'email' => $user['Email'],
+                            'role' => $user['Role'],
+                        ];
+                        $_SESSION['last_activity'] = time();
 
-    // Log the user in and redirect to their starting page
-    if (empty($errors)) {
-        session_regenerate_id(true);
+                        header('Location: ' . $roleHomePages[$user['Role']]);
+                        exit;
+                    }
 
-        $_SESSION['user'] = [
-            'email' => $email,
-            'role' => $role
-        ];
-
-        header('Location: ' . $roleHomePages[$role]);
-        exit;
+                    $errors[] = 'Invalid username or password';
+                }
+            } catch (PDOException $exception) {
+                $databaseError = 'Login is temporarily unavailable. Please try again later.';
+            }
+        }
     }
 }
 
-// Messages shown when another page sends the user here
-$loggedOut = isset($_GET['logged_out']);
-$managerRequired = (($_GET['required'] ?? '') === 'manager');
+$loggedOut = (($_GET['logged_out'] ?? '') === '1');
+$timedOut = (($_GET['timeout'] ?? '') === '1');
+$loginRequired = (($_GET['required'] ?? '') === 'login');
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Login | SmartPark Solutions</title>
-
-    <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-
-    <!-- Shared SmartPark CSS -->
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body class="sp-page">
-
 <?php
 $basePath = '';
 $activePage = 'login';
@@ -78,165 +95,101 @@ require __DIR__ . '/includes/header.php';
 ?>
 
 <main class="container sp-login-page">
-
     <div class="card sp-login-card mx-auto">
         <div class="row g-0">
-
-            <!-- Welcome panel -->
             <div class="col-md-5 sp-login-panel">
                 <h2 class="h4">Welcome back</h2>
-
                 <p>
                     Log in to reserve parking, manage your reservations, or update
                     your parking lots.
                 </p>
-
                 <ul class="sp-login-points">
                     <li>Drivers: find and reserve parking</li>
                     <li>Lot Managers: keep lot details current</li>
                 </ul>
             </div>
 
-            <!-- Login form -->
             <div class="col-md-7">
                 <div class="card-body">
-
                     <?php if ($currentUser !== null): ?>
-
-                        <!-- Already logged in -->
                         <h1 class="h3 mb-3">You are logged in</h1>
-
                         <p class="text-muted">
                             Signed in as
-                            <strong><?= htmlspecialchars($currentUser['email']) ?></strong>
+                            <strong><?= htmlspecialchars($currentUser['name'] ?? '', ENT_QUOTES, 'UTF-8') ?></strong>
                             (<?= $isLotManager ? 'Lot Manager' : 'Driver' ?>).
                         </p>
-
                         <div class="d-grid gap-2 mt-4">
-                            <a href="<?= $roleHomePages[$currentRole] ?>" class="btn btn-primary">
+                            <a href="<?= htmlspecialchars($roleHomePages[$currentRole], ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary">
                                 Continue
                             </a>
-                            <a href="logout.php" class="btn btn-secondary">
-                                Log Out
-                            </a>
+                            <a href="logout.php" class="btn btn-secondary">Log Out</a>
                         </div>
-
                     <?php else: ?>
-
                         <h1 class="h3 mb-1">Log in to SmartPark</h1>
-
-                        <p class="text-muted mb-4">
-                            Enter your email and password, then choose how you want to continue.
-                        </p>
+                        <p class="text-muted mb-4">Enter your username or email and password.</p>
 
                         <?php if ($loggedOut): ?>
-                            <div class="alert alert-success">
-                                You have been logged out.
-                            </div>
+                            <div class="alert alert-success">You have been logged out.</div>
                         <?php endif; ?>
-
-                        <?php if ($managerRequired): ?>
-                            <div class="alert alert-warning">
-                                Please log in as a Lot Manager to add, edit, or delete parking lots.
-                            </div>
+                        <?php if ($timedOut): ?>
+                            <div class="alert alert-warning">You were logged out after 30 minutes of inactivity.</div>
                         <?php endif; ?>
-
-                        <?php if (!empty($errors)): ?>
+                        <?php if ($loginRequired): ?>
+                            <div class="alert alert-warning">Please log in to continue.</div>
+                        <?php endif; ?>
+                        <?php if ($databaseError !== ''): ?>
+                            <div class="alert alert-danger"><?= htmlspecialchars($databaseError, ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                        <?php if ($errors !== []): ?>
                             <div class="alert alert-danger">
-                                <ul class="mb-0">
-                                    <?php foreach ($errors as $error): ?>
-                                        <li><?= htmlspecialchars($error) ?></li>
-                                    <?php endforeach; ?>
-                                </ul>
+                                <?php foreach ($errors as $error): ?>
+                                    <div><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php endforeach; ?>
                             </div>
                         <?php endif; ?>
 
                         <form action="login.php" method="POST">
-
+                            <?= csrf_field() ?>
                             <div class="mb-3">
-                                <label for="email" class="form-label">
-                                    Email Address
-                                </label>
-
+                                <label for="identity" class="form-label">Username or Email</label>
                                 <input
-                                    type="email"
+                                    type="text"
                                     class="form-control"
-                                    id="email"
-                                    name="email"
-                                    placeholder="name@example.com"
-                                    autocomplete="email"
-                                    value="<?= htmlspecialchars($email, ENT_QUOTES) ?>"
+                                    id="identity"
+                                    name="identity"
+                                    maxlength="254"
+                                    autocomplete="username"
+                                    value="<?= htmlspecialchars($identity, ENT_QUOTES, 'UTF-8') ?>"
                                     required
                                 >
                             </div>
-
-                            <div class="mb-3">
-                                <label for="password" class="form-label">
-                                    Password
-                                </label>
-
+                            <div class="mb-4">
+                                <label for="password" class="form-label">Password</label>
                                 <input
                                     type="password"
                                     class="form-control"
                                     id="password"
                                     name="password"
-                                    minlength="8"
+                                    maxlength="1024"
                                     autocomplete="current-password"
-                                    aria-describedby="password-help"
                                     required
                                 >
-
-                                <div id="password-help" class="form-text">
-                                    Passwords must be at least 8 characters.
-                                </div>
                             </div>
-
-                            <div class="form-check mb-4">
-                                <input
-                                    class="form-check-input"
-                                    type="checkbox"
-                                    id="remember_me"
-                                    name="remember_me"
-                                >
-
-                                <label class="form-check-label" for="remember_me">
-                                    Keep me logged in on this device
-                                </label>
+                            <div class="d-grid">
+                                <button type="submit" class="btn btn-primary">Log In</button>
                             </div>
-
-                            <!-- The button pressed decides the role -->
-                            <div class="d-grid gap-2">
-                                <button type="submit" name="role" value="driver" class="btn btn-primary">
-                                    Log In as Driver
-                                </button>
-
-                                <button type="submit" name="role" value="manager" class="btn btn-secondary">
-                                    Log In as Lot Manager
-                                </button>
-                            </div>
-
                         </form>
-
-                        <p class="form-text text-center mt-4 mb-0">
-                            Demo login: any valid email and an 8-character password will work.
-                            Stored accounts are planned for the final submission.
-                        </p>
-
                     <?php endif; ?>
-
                 </div>
             </div>
-
         </div>
     </div>
 
     <p class="text-center mt-4">
         <a href="home.php">&larr; Back to Home</a>
     </p>
-
 </main>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>
-
 </body>
 </html>

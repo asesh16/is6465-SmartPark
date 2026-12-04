@@ -2,6 +2,8 @@
 // UC-RES-03: Update Parking Reservation
 // Save confirmed changes to an existing reservation
 
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['driver']);
 require_once __DIR__ . '/reservation-data.php';
 require_once __DIR__ . '/../includes/error-page.php';
 

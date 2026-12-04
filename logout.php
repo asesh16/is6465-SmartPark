@@ -1,11 +1,9 @@
 <?php
-// SmartPark Log Out
-// Removes the logged-in user but keeps sample reservation data
+// Clear the complete session and expire its browser cookie.
 
 require_once __DIR__ . '/includes/session.php';
 
-unset($_SESSION['user']);
-session_regenerate_id(true);
+sp_destroy_session();
 
 header('Location: login.php?logged_out=1');
 exit;

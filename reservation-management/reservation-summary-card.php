@@ -4,6 +4,11 @@
 // Before including, set:
 //   $summary     - the six reservation fields
 //   $summaryCost - result of sp_validate_reservation (hours, rate, cost)
+
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 ?>
 <div class="card mt-4">
     <div class="card-header">

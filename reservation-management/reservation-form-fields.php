@@ -7,6 +7,11 @@
 //   $cancelUrl    - where the Cancel button goes
 // Uses $parkingLots and $validVehicleTypes from reservation-data.php
 
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+
 $currentLot = $currentLot ?? '';
 
 // 30-minute time options from 12:00 AM to 11:30 PM

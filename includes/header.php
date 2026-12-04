@@ -6,11 +6,6 @@
 
 require_once __DIR__ . '/session.php';
 
-// Read the login state here so the header works in any scope
-$currentUser = $_SESSION['user'] ?? null;
-$currentRole = $currentUser['role'] ?? 'guest';
-$isLotManager = ($currentRole === 'manager');
-
 $basePath = $basePath ?? '';
 $activePage = $activePage ?? '';
 
@@ -51,7 +46,8 @@ function sp_nav_link($href, $label, $key, $activePage)
 
             <?php if ($currentUser !== null): ?>
                 <span class="smartpark-user">
-                    <?= $isLotManager ? 'Lot Manager' : 'Driver' ?>
+                    <?= htmlspecialchars($currentUser['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>
+                    (<?= $isLotManager ? 'Lot Manager' : 'Driver' ?>)
                 </span>
                 <a href="<?= $basePath ?>logout.php">Log Out</a>
             <?php else: ?>

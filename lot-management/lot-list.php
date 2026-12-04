@@ -2,7 +2,8 @@
 // UC-LOT View Parking Lots
 // Drivers see availability and can reserve; Lot Managers also see Add, Edit, and Delete
 
-require_once __DIR__ . '/../includes/session.php';
+require_once __DIR__ . '/../security/require-role.php';
+require_role(['manager', 'driver']);
 require_once __DIR__ . '/lot-data.php';
 
 // Lot Managers use the manage view unless they choose Find Parking
