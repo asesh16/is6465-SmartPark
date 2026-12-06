@@ -43,11 +43,15 @@ function sp_nav_link($href, $label, $key, $activePage)
                 <?= sp_nav_link($basePath . 'lot-management/lot-list.php', 'Manage Lots', 'lots', $activePage) ?>
                 <?= sp_nav_link($basePath . 'lot-management/lot-list.php?mode=find', 'Find Parking', 'find', $activePage) ?>
                 <?= sp_nav_link($basePath . 'reservation-management/reservations.php', 'All Reservations', 'reservations', $activePage) ?>
+                <?= sp_nav_link($basePath . 'vehicle-management/vehicles.php', 'All Vehicles', 'vehicles', $activePage) ?>
                 <?= sp_nav_link($basePath . 'user-management/users.php', 'Manage Users', 'users', $activePage) ?>
             <?php else: ?>
                 <!-- Driver and visitor navigation (reservation wireframes) -->
                 <?= sp_nav_link($basePath . 'reservation-management/reservations.php', 'My Reservations', 'reservations', $activePage) ?>
                 <?= sp_nav_link($basePath . 'lot-management/lot-list.php', 'Find Parking', 'find', $activePage) ?>
+                <?php if ($currentUser !== null): ?>
+                    <?= sp_nav_link($basePath . 'vehicle-management/vehicles.php', 'My Vehicles', 'vehicles', $activePage) ?>
+                <?php endif; ?>
             <?php endif; ?>
 
             <?php if ($currentUser !== null): ?>
