@@ -62,6 +62,7 @@ if ($currentUser !== null && !$isLotManager) {
                 <?= sp_nav_link($basePath . 'vehicle-management/vehicles.php', 'All Vehicles', 'vehicles', $activePage) ?>
                 <?= sp_nav_link($basePath . 'user-management/users.php', 'Manage Users', 'users', $activePage) ?>
                 <?= sp_nav_link($basePath . 'notification-management/notifications.php', 'Notifications', 'notifications', $activePage) ?>
+                <?= sp_nav_link($basePath . 'reports/usage-report.php', 'Usage Report', 'report', $activePage) ?>
             <?php else: ?>
                 <!-- Driver and visitor navigation (reservation wireframes) -->
                 <?= sp_nav_link($basePath . 'reservation-management/reservations.php', 'My Reservations', 'reservations', $activePage) ?>
