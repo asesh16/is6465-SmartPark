@@ -46,3 +46,39 @@ function sp_unread_notification_count(PDO $pdo, int $userId): int
 
     return (int) $statement->fetchColumn();
 }
+
+// Load one notification with its reservation, lot, and driver, or null.
+// Ownership rules (anyone else is sent to Access Denied):
+//   - a driver may only open notifications for their own reservations
+//   - a Lot Manager may only open notifications for reservations at their lots
+function sp_load_notification_or_deny(PDO $pdo, int $notificationId): ?array
+{
+    global $isLotManager;
+
+    $statement = $pdo->prepare(
+        'SELECT n.NotificationID, n.ReservationID, n.Type, n.Message, n.SentAt, n.IsRead,
+                r.UserID, r.ReservationDate, r.StartTime, r.EndTime,
+                l.Name AS LotName, l.ManagerID, u.Name AS DriverName
+         FROM notifications n
+         JOIN reservations r ON r.ReservationID = n.ReservationID
+         JOIN parking_lots l ON l.LotID = r.LotID
+         JOIN users u        ON u.UserID = r.UserID
+         WHERE n.NotificationID = ?'
+    );
+    $statement->execute([$notificationId]);
+    $notification = $statement->fetch();
+
+    if ($notification === false) {
+        return null;
+    }
+
+    $allowed = $isLotManager
+        ? (int) $notification['ManagerID'] === current_user_id()
+        : (int) $notification['UserID'] === current_user_id();
+
+    if (!$allowed) {
+        sp_deny();
+    }
+
+    return $notification;
+}
