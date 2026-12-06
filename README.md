@@ -46,7 +46,7 @@ are include-only helpers; opening them directly returns 403 Forbidden.
    docker exec -i smartpark-mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" smartpark' < db/seed.sql
    ```
    Rerun `db/seed.sql` at any time to reset the sample data.
-3. Make sure PHP has `pdo_mysql` (`php -m`). `db/connection.php` uses
+3. Make sure PHP has both `pdo_mysql` and `mbstring` (`php -m`). `db/connection.php` uses
    `127.0.0.1:3306`, database `smartpark`, user `smartpark_user` by default;
    override with the `SMARTPARK_DB_*` environment variables if needed.
 4. Run the app from the project root: `php -S 127.0.0.1:8000`, then open
@@ -95,9 +95,9 @@ are include-only helpers; opening them directly returns 403 Forbidden.
 ### Database setup
 
 1. Load `security/users.sql` first. The users table supplies `users.UserID`, which
-   the teammate's database schema may reference with foreign keys.
-2. Load the teammate's database schema after the users table exists.
-3. Configure the teammate-owned `db/connection.php` to create `$pdo`. For local
+   the database schema may reference with foreign keys.
+2. Load the database schema after the users table exists.
+3. Configure the `db/connection.php` to create `$pdo`. For local
    testing only, use the temporary PDO connection example below; do not commit
    this file or any local database credentials.
 
@@ -132,7 +132,7 @@ POST form uses `csrf_field()` / `csrf_verify()`.
 
 ### Temporary local connection example
 
-Create `db/connection.php` locally (the teammate owns this file; do not commit
+Create `db/connection.php` locally (do not commit
 your temporary version). Replace the local database name and credentials as
 needed:
 
@@ -170,6 +170,26 @@ docker exec -i smartpark-mysql sh -c \
   'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" smartpark' < security/users.sql
 ```
 
-Install/enable the PHP `pdo_mysql` extension if `php -m` does not list it. The
+Install/enable the PHP `pdo_mysql` and `mbstring` extensions if `php -m` does not list them. The
 temporary connection example can then use host `127.0.0.1`, database `smartpark`,
 user `smartpark_user`, and the local password you configured.
+
+### GitHub Codespaces setup
+
+If the default PHP installation lacks the required extensions, use the following commands where PHP 8.3 packages are available:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y php8.3-cli php8.3-mysql php8.3-mbstring
+/usr/bin/php8.3 -m | grep -E "pdo_mysql|mbstring"
+/usr/bin/php8.3 -S 0.0.0.0:8000
+```
+
+Open forwarded port 8000 in your browser and navigate to `/login.php`.
+
+## Final Project Documentation
+
+- [Final Project Documentation (Word)](assignment-files/SmartPark_Final_Project_Documentation.docx)
+- [Blank CRUD Testing Checklist (Word)](assignment-files/SmartPark_Blank_CRUD_Checklist.docx)
+
+The completed CRUD testing checklist will be added following final testing.
