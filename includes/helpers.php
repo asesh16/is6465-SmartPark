@@ -82,6 +82,25 @@ function sp_res_code($reservationId): string
     return 'RES-' . (int) $reservationId;
 }
 
+// Colored Bootstrap badge for a reservation or payment status
+function sp_status_badge(?string $status): string
+{
+    $classes = [
+        'Confirmed' => 'bg-success',
+        'Completed' => 'bg-primary',
+        'Pending' => 'bg-warning text-dark',
+        'Cancelled' => 'bg-secondary',
+        'Refunded' => 'bg-info text-dark',
+        'Failed' => 'bg-danger',
+    ];
+
+    if ($status === null || $status === '') {
+        return '<span class="text-muted">&mdash;</span>';
+    }
+
+    return '<span class="badge ' . ($classes[$status] ?? 'bg-secondary') . '">' . h($status) . '</span>';
+}
+
 // Stop a POST request whose CSRF token is missing or wrong
 function sp_require_csrf(): void
 {

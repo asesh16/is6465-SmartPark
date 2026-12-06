@@ -1,35 +1,27 @@
 <?php
 // UC-RES-01: Reservation Confirmation
-// Display the newly confirmed reservation
+// Shows the newly confirmed reservation with its lot, vehicle, and payment
+// details (one JOIN query). Only the driver who owns it may view it.
 
 require_once __DIR__ . '/../security/require-role.php';
 require_role(['driver']);
+require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/reservation-data.php';
 
-// Get the reservation ID from the URL
-$reservationId = $_GET['id'] ?? '';
+$reservationId = sp_parse_reservation_id($_GET['id'] ?? '');
 
-// Find the matching reservation
-$confirmedReservation = null;
-
-foreach ($reservations as $reservation) {
-    if ($reservation['id'] === $reservationId) {
-        $confirmedReservation = $reservation;
-        break;
-    }
+try {
+    $confirmedReservation = sp_load_reservation_or_deny($pdo, $reservationId, true);
+} catch (PDOException $exception) {
+    sp_log_db_error($exception);
+    $confirmedReservation = null;
 }
 
-// Redirect if the reservation does not exist
-// or is not currently confirmed
-if (
-    $confirmedReservation === null ||
-    $confirmedReservation['status'] !== 'Confirmed'
-) {
-    header('Location: reservations.php');
-    exit;
+// Only show this page for an existing, confirmed reservation
+if ($confirmedReservation === null || $confirmedReservation['Status'] !== 'Confirmed') {
+    sp_redirect('reservations.php');
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -52,80 +44,62 @@ $activePage = 'reservations';
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="container mt-5">
+<main class="container mt-5 mb-5">
 
     <div class="card shadow-sm">
         <div class="card-body text-center p-5">
 
-            <h1 class="text-success mb-3">
-                Reservation Confirmed!
-            </h1>
+            <h1 class="text-success mb-3">Reservation Confirmed!</h1>
 
-            <p class="lead">
-                Your parking reservation has been successfully created.
-            </p>
+            <p class="lead">Your parking reservation has been successfully created.</p>
 
             <hr>
 
             <h5>Reservation ID</h5>
+            <h3 class="mb-4"><?= h(sp_res_code($confirmedReservation['ReservationID'])) ?></h3>
 
-            <h3 class="mb-4">
-                <?= htmlspecialchars($confirmedReservation['id']) ?>
-            </h3>
+            <div class="row text-start justify-content-center g-4">
+                <div class="col-md-5">
+                    <h6>Parking</h6>
+                    <p class="mb-1"><strong>Parking Lot:</strong> <?= h($confirmedReservation['LotName']) ?></p>
+                    <p class="mb-1"><strong>Address:</strong> <?= h($confirmedReservation['LotAddress']) ?></p>
+                    <p class="mb-1"><strong>Date:</strong> <?= h(sp_fmt_date($confirmedReservation['ReservationDate'])) ?></p>
+                    <p class="mb-1"><strong>Time:</strong>
+                        <?= h(sp_fmt_time($confirmedReservation['StartTime'])) ?> &ndash;
+                        <?= h(sp_fmt_time($confirmedReservation['EndTime'])) ?></p>
+                    <p class="mb-1"><strong>Vehicle:</strong>
+                        <?= h($confirmedReservation['LicensePlate']) ?> (<?= h($confirmedReservation['VehicleType']) ?>)</p>
+                </div>
 
-            <p>
-                <strong>Parking Lot:</strong>
-                <?= htmlspecialchars($confirmedReservation['lot']) ?>
-            </p>
-
-            <p>
-                <strong>Date:</strong>
-                <?= htmlspecialchars(date('F j, Y', strtotime($confirmedReservation['date']))) ?>
-            </p>
-
-            <p>
-                <strong>Start Time:</strong>
-                <?= htmlspecialchars(date('g:i A', strtotime($confirmedReservation['start_time']))) ?>
-            </p>
-
-            <p>
-                <strong>End Time:</strong>
-                <?= htmlspecialchars(date('g:i A', strtotime($confirmedReservation['end_time']))) ?>
-            </p>
-
-            <p>
-                <strong>License Plate:</strong>
-                <?= htmlspecialchars($confirmedReservation['vehicle_plate']) ?>
-            </p>
-
-            <p>
-                <strong>Vehicle Type:</strong>
-                <?= htmlspecialchars($confirmedReservation['vehicle_type']) ?>
-            </p>
+                <div class="col-md-5">
+                    <h6>Payment</h6>
+                    <?php if ($confirmedReservation['PaymentID'] !== null): ?>
+                        <p class="mb-1"><strong>Amount Paid:</strong> $<?= h(number_format((float) $confirmedReservation['Amount'], 2)) ?></p>
+                        <p class="mb-1"><strong>Method:</strong> <?= h($confirmedReservation['PaymentMethod']) ?></p>
+                        <p class="mb-1"><strong>Transaction:</strong> <?= h($confirmedReservation['TransactionRef']) ?></p>
+                        <p class="mb-1"><strong>Status:</strong> <?= sp_status_badge($confirmedReservation['PaymentStatus']) ?></p>
+                        <p class="mb-1"><strong>Paid At:</strong> <?= h(date('F j, Y g:i A', strtotime($confirmedReservation['PaidAt']))) ?></p>
+                    <?php else: ?>
+                        <p class="text-muted">No payment recorded.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
 
             <h4 class="text-success mt-4">
-                Total Cost:
-                $<?= number_format($confirmedReservation['cost'], 2) ?>
+                Total Cost: $<?= h(number_format((float) $confirmedReservation['TotalCost'], 2)) ?>
             </h4>
 
-            <span class="badge bg-success mt-2 mb-4">
-                Confirmed
-            </span>
+            <span class="badge bg-success mt-2 mb-4">Confirmed</span>
 
             <div class="d-flex justify-content-center flex-wrap gap-2">
-                <a href="reservations.php" class="btn btn-primary">
-                    View My Reservations
-                </a>
-
-                <a href="../home.php" class="btn btn-outline-secondary">
-                    Return to Home
-                </a>
+                <a href="reservations.php" class="btn btn-primary">View My Reservations</a>
+                <a href="../home.php" class="btn btn-outline-secondary">Return to Home</a>
             </div>
 
         </div>
     </div>
 
-</div>
+</main>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>
 

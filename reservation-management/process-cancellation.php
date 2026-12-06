@@ -1,45 +1,51 @@
 <?php
-// UC-RES-04: Process Parking Reservation Cancellation
-// Change reservation status without deleting the record
+// UC-RES-04: Process Parking Reservation Cancellation (step 2 of 2: save)
+// Soft delete: the reservation is kept with Status = 'Cancelled'.
+// In ONE transaction we cancel the reservation and free its spot
+// (AvailableSpots + 1, never above TotalSpots).
 
 require_once __DIR__ . '/../security/require-role.php';
 require_role(['driver']);
+require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/reservation-data.php';
 
 // Only accept cancellation requests submitted through POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    header('Location: reservations.php');
-    exit;
+    sp_redirect('reservations.php');
 }
+sp_require_csrf();
 
-// Receive the reservation ID
-$reservationId = trim($_POST['reservation_id'] ?? '');
+$reservationId = sp_parse_reservation_id($_POST['reservation_id'] ?? '');
 
-// Find the reservation in the PHP session
-$reservationIndex = null;
-
-foreach ($_SESSION['reservations'] as $index => $reservation) {
-    if ($reservation['id'] === $reservationId) {
-        $reservationIndex = $index;
-        break;
+try {
+    // Only the owner, and only a Confirmed reservation
+    $reservation = sp_load_reservation_or_deny($pdo, $reservationId, true);
+    if ($reservation === null || $reservation['Status'] !== 'Confirmed') {
+        sp_redirect('reservations.php');
     }
+
+    $pdo->beginTransaction();
+
+    $statement = $pdo->prepare(
+        'UPDATE reservations SET Status = \'Cancelled\'
+         WHERE ReservationID = ? AND UserID = ? AND Status = \'Confirmed\''
+    );
+    $statement->execute([$reservationId, current_user_id()]);
+
+    // Only free a spot if this request actually cancelled the reservation
+    if ($statement->rowCount() === 1) {
+        $pdo->prepare('UPDATE parking_lots SET AvailableSpots = LEAST(AvailableSpots + 1, TotalSpots) WHERE LotID = ?')
+            ->execute([(int) $reservation['LotID']]);
+    }
+
+    $pdo->commit();
+} catch (PDOException $exception) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    sp_log_db_error($exception);
+    sp_render_message_page('Unable to Cancel Reservation', 'Your reservation could not be cancelled right now. Nothing was changed. Please try again.', 'reservations.php', 'Back to My Reservations');
 }
-
-// Prevent cancellation of missing or already-cancelled reservations
-if (
-    $reservationIndex === null ||
-    $_SESSION['reservations'][$reservationIndex]['status'] !== 'Confirmed'
-) {
-    header('Location: reservations.php');
-    exit;
-}
-
-// Soft delete: update status instead of removing the reservation
-$_SESSION['reservations'][$reservationIndex]['status'] = 'Cancelled';
-
-// Cancelling frees the reserved spot at the lot
-sp_change_available_spots($_SESSION['reservations'][$reservationIndex]['lot'], +1);
 
 // Redirect to the cancellation confirmation page
-header('Location: cancellation-confirmation.php?id=' . urlencode($reservationId));
-exit;
+sp_redirect('cancellation-confirmation.php?id=' . $reservationId);
