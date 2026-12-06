@@ -1,36 +1,38 @@
 <?php
-// UC-RES-03: Review Reservation Changes
-// Validate proposed changes, recalculate the cost, and ask the driver to confirm
+// UC-RES-03: Review Reservation Changes (step 2 of 3)
+// Validates the proposed changes, recalculates TotalCost = HourlyRate x hours,
+// and asks the driver to confirm.
 
 require_once __DIR__ . '/../security/require-role.php';
 require_role(['driver']);
+require_once __DIR__ . '/../security/csrf.php';
+require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/reservation-data.php';
 
 // Only accept POST requests from the Edit Reservation form
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    header('Location: reservations.php');
-    exit;
+    sp_redirect('reservations.php');
 }
+sp_require_csrf();
 
-// Find the reservation being edited
-$reservationId = trim($_POST['reservation_id'] ?? '');
-$reservationIndex = sp_find_reservation_index($reservationId);
-
-// Prevent changes to missing or cancelled reservations
-if (
-    $reservationIndex === null ||
-    $_SESSION['reservations'][$reservationIndex]['status'] !== 'Confirmed'
-) {
-    header('Location: reservations.php');
-    exit;
-}
-
-$originalReservation = $_SESSION['reservations'][$reservationIndex];
-
-// Validate the proposed changes and recalculate the estimated cost
+$reservationId = sp_parse_reservation_id($_POST['reservation_id'] ?? '');
 $input = sp_read_reservation_input($_POST);
-$result = sp_validate_reservation($input, $reservationId, $originalReservation['lot']);
-$errors = $result['errors'];
+$errors = [];
+
+try {
+    $originalReservation = sp_load_reservation_or_deny($pdo, $reservationId, true);
+
+    // Prevent changes to missing, cancelled, or already-started reservations
+    if ($originalReservation === null || !sp_reservation_is_editable($originalReservation)) {
+        sp_redirect('reservations.php');
+    }
+
+    $result = sp_validate_reservation($pdo, $input, $originalReservation);
+    $errors = $result['errors'];
+} catch (PDOException $exception) {
+    sp_log_db_error($exception);
+    sp_render_message_page('Review Changes', 'Your changes could not be checked right now. Please try again later.', 'reservations.php', 'Back to My Reservations');
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -54,12 +56,12 @@ $activePage = 'reservations';
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="container mt-5">
+<main class="container mt-5">
 
     <h1>Review Reservation Changes</h1>
 
     <p class="text-muted">
-        Reservation <?= htmlspecialchars($reservationId) ?>.
+        Reservation <?= h(sp_res_code($reservationId)) ?>.
         Confirm the updated details below, or go back to make more changes.
     </p>
 
@@ -70,19 +72,20 @@ require __DIR__ . '/../includes/header.php';
 
             <ul class="mb-0">
                 <?php foreach ($errors as $error): ?>
-                    <li><?= htmlspecialchars($error) ?></li>
+                    <li><?= h($error) ?></li>
                 <?php endforeach; ?>
             </ul>
         </div>
 
         <div class="d-flex flex-wrap gap-2 mt-3">
             <form action="edit-reservation.php" method="POST">
-                <input type="hidden" name="reservation_id" value="<?= htmlspecialchars($reservationId, ENT_QUOTES) ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="reservation_id" value="<?= (int) $reservationId ?>">
                 <?= sp_hidden_reservation_fields($input) ?>
                 <button type="submit" class="btn btn-secondary">Back to Edit</button>
             </form>
 
-            <a href="reservation-details.php?id=<?= urlencode($reservationId) ?>&amp;discarded=1" class="btn btn-outline-secondary">
+            <a href="reservation-details.php?id=<?= (int) $reservationId ?>&amp;discarded=1" class="btn btn-outline-secondary">
                 Discard Changes
             </a>
         </div>
@@ -96,29 +99,30 @@ require __DIR__ . '/../includes/header.php';
         ?>
 
         <p class="text-muted mt-3">
-            Original estimated cost: $<?= number_format($originalReservation['cost'], 2) ?>
-            &rarr; updated estimated cost: <strong>$<?= number_format($result['cost'], 2) ?></strong>
+            Original cost: $<?= h(number_format((float) $originalReservation['TotalCost'], 2)) ?>
+            &rarr; updated cost: <strong>$<?= h(number_format($result['cost'], 2)) ?></strong>
+            <?php if ($originalReservation['PaymentID'] !== null): ?>
+                (your <?= h($originalReservation['PaymentMethod']) ?> payment will be adjusted to the new amount)
+            <?php endif; ?>
         </p>
 
         <div class="d-flex flex-wrap gap-2 mt-4 mb-5">
 
             <form action="update-reservation.php" method="POST">
-                <input type="hidden" name="reservation_id" value="<?= htmlspecialchars($reservationId, ENT_QUOTES) ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="reservation_id" value="<?= (int) $reservationId ?>">
                 <?= sp_hidden_reservation_fields($input) ?>
-                <button type="submit" class="btn btn-primary">
-                    Confirm Changes
-                </button>
+                <button type="submit" class="btn btn-primary">Confirm Changes</button>
             </form>
 
             <form action="edit-reservation.php" method="POST">
-                <input type="hidden" name="reservation_id" value="<?= htmlspecialchars($reservationId, ENT_QUOTES) ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="reservation_id" value="<?= (int) $reservationId ?>">
                 <?= sp_hidden_reservation_fields($input) ?>
-                <button type="submit" class="btn btn-secondary">
-                    Back to Edit
-                </button>
+                <button type="submit" class="btn btn-secondary">Back to Edit</button>
             </form>
 
-            <a href="reservation-details.php?id=<?= urlencode($reservationId) ?>&amp;discarded=1" class="btn btn-outline-secondary">
+            <a href="reservation-details.php?id=<?= (int) $reservationId ?>&amp;discarded=1" class="btn btn-outline-secondary">
                 Discard Changes
             </a>
 
@@ -126,7 +130,7 @@ require __DIR__ . '/../includes/header.php';
 
     <?php endif; ?>
 
-</div>
+</main>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>
 

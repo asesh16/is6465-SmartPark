@@ -3,7 +3,26 @@
 // Entry point for Drivers and Lot Managers
 
 require_once __DIR__ . '/includes/session.php';
-require_once __DIR__ . '/lot-management/lot-data.php';
+require_once __DIR__ . '/includes/helpers.php';
+
+// Availability preview: the first 5 lots from the parking_lots table.
+// The home page is public, so a database problem only hides the preview.
+$previewLots = [];
+$previewError = false;
+
+try {
+    $statement = sp_pdo()->prepare(
+        'SELECT LotID, Name, TotalSpots, AvailableSpots, HourlyRate
+         FROM parking_lots
+         ORDER BY LotID
+         LIMIT 5'
+    );
+    $statement->execute();
+    $previewLots = $statement->fetchAll();
+} catch (PDOException $exception) {
+    sp_log_db_error($exception);
+    $previewError = true;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -52,42 +71,51 @@ require __DIR__ . '/includes/header.php';
                             Find Parking
                         </a>
 
-                        <a href="reservation-management/create-reservation.php" class="btn sp-btn-outline-light btn-lg">
-                            Make a Reservation
-                        </a>
+                        <?php if ($isLotManager): ?>
+                            <a href="reports/usage-report.php" class="btn sp-btn-outline-light btn-lg">
+                                View Usage Report
+                            </a>
+                        <?php else: ?>
+                            <a href="reservation-management/create-reservation.php" class="btn sp-btn-outline-light btn-lg">
+                                Make a Reservation
+                            </a>
+                        <?php endif; ?>
                     </div>
                 </div>
 
-                <!-- Sample availability preview (same sample lots as the lot list) -->
+                <!-- Live availability preview (first lots from the database) -->
                 <div class="col-lg-6">
                     <div class="card sp-availability-card">
                         <div class="card-header d-flex justify-content-between align-items-center">
                             <span>Parking Availability</span>
-                            <span class="sp-live-dot">Sample data</span>
+                            <span class="sp-live-dot">Live data</span>
                         </div>
 
                         <ul class="list-group list-group-flush">
-                            <?php foreach ($parkingLots as $lot): ?>
+                            <?php if ($previewError): ?>
+                                <li class="list-group-item sp-lot-row">Availability is unavailable right now.</li>
+                            <?php endif; ?>
+                            <?php foreach ($previewLots as $lot): ?>
+                                <?php
+                                $open = (int) $lot['AvailableSpots'];
+                                $total = (int) $lot['TotalSpots'];
+                                ?>
                                 <li class="list-group-item sp-lot-row">
                                     <div>
-                                        <a href="lot-management/lot-details.php?lot_id=<?= $lot['id'] ?>" class="sp-lot-name">
-                                            <?= htmlspecialchars($lot['location']) ?>
+                                        <a href="lot-management/lot-details.php?lot_id=<?= (int) $lot['LotID'] ?>" class="sp-lot-name">
+                                            <?= h($lot['Name']) ?>
                                         </a>
                                         <small class="d-block">
-                                            $<?= number_format($lot['hourly_rate'], 2) ?> per hour
+                                            $<?= h(number_format((float) $lot['HourlyRate'], 2)) ?> per hour
                                         </small>
                                     </div>
 
-                                    <?php if ($lot['available_spots'] === 0): ?>
+                                    <?php if ($open === 0): ?>
                                         <span class="badge sp-badge-full">Full</span>
-                                    <?php elseif ($lot['available_spots'] / $lot['total_spots'] < 0.1): ?>
-                                        <span class="badge sp-badge-low">
-                                            <?= $lot['available_spots'] ?> of <?= $lot['total_spots'] ?> open
-                                        </span>
+                                    <?php elseif ($total > 0 && $open / $total < 0.1): ?>
+                                        <span class="badge sp-badge-low"><?= $open ?> of <?= $total ?> open</span>
                                     <?php else: ?>
-                                        <span class="badge sp-badge-open">
-                                            <?= $lot['available_spots'] ?> of <?= $lot['total_spots'] ?> open
-                                        </span>
+                                        <span class="badge sp-badge-open"><?= $open ?> of <?= $total ?> open</span>
                                     <?php endif; ?>
                                 </li>
                             <?php endforeach; ?>
@@ -167,18 +195,24 @@ require __DIR__ . '/includes/header.php';
                         <div class="card-body">
                             <ul class="sp-check-list">
                                 <li>See real-time parking availability</li>
-                                <li>Reserve a parking spot in advance</li>
-                                <li>View, edit, or cancel your reservations</li>
-                                <li>Know your estimated cost before you confirm</li>
+                                <li>Register your vehicles once, then reserve in a few clicks</li>
+                                <li>Reserve and pay for a spot in one secure checkout</li>
+                                <li>View, edit, or cancel your reservations (refunds included)</li>
+                                <li>Get confirmation, time-limit, and cancellation alerts</li>
                             </ul>
 
                             <div class="d-flex flex-wrap gap-2 mt-4">
-                                <a href="reservation-management/create-reservation.php" class="btn btn-primary">
-                                    Make a Reservation
-                                </a>
-                                <a href="reservation-management/reservations.php" class="btn btn-secondary">
-                                    View My Reservations
-                                </a>
+                                <?php if ($currentUser !== null && !$isLotManager): ?>
+                                    <a href="reservation-management/create-reservation.php" class="btn btn-primary">Make a Reservation</a>
+                                    <a href="reservation-management/reservations.php" class="btn btn-secondary">My Reservations</a>
+                                    <a href="vehicle-management/vehicles.php" class="btn btn-secondary">My Vehicles</a>
+                                    <a href="notification-management/notifications.php" class="btn btn-secondary">Notifications</a>
+                                <?php elseif ($currentUser === null): ?>
+                                    <a href="login.php" class="btn btn-primary">Driver Login</a>
+                                    <a href="lot-management/lot-list.php" class="btn btn-secondary">Find Parking</a>
+                                <?php else: ?>
+                                    <a href="lot-management/lot-list.php?mode=find" class="btn btn-secondary">View All Parking Lots</a>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -189,27 +223,23 @@ require __DIR__ . '/includes/header.php';
                         <div class="card-header">For Lot Managers</div>
                         <div class="card-body">
                             <ul class="sp-check-list">
-                                <li>Add new parking facilities to SmartPark</li>
-                                <li>Keep total spots and hourly rates up to date</li>
-                                <li>Remove closed or incorrect parking lots</li>
-                                <li>Review upcoming reservations for your lots</li>
+                                <li>Add, update, and remove the parking lots you manage</li>
+                                <li>Review reservations and vehicles at your lots</li>
+                                <li>Send drivers time-limit alerts</li>
+                                <li>Track revenue, occupancy, and cancellations in the usage report</li>
+                                <li>Manage driver and Lot Manager accounts</li>
                             </ul>
 
                             <div class="d-flex flex-wrap gap-2 mt-4">
                                 <?php if ($isLotManager): ?>
-                                    <a href="lot-management/lot-list.php" class="btn btn-primary">
-                                        Manage Lots
-                                    </a>
-                                    <a href="lot-management/lot-add.php" class="btn btn-secondary">
-                                        Add a Lot
-                                    </a>
+                                    <a href="lot-management/lot-list.php" class="btn btn-primary">Manage Lots</a>
+                                    <a href="reports/usage-report.php" class="btn btn-secondary">Usage Report</a>
+                                    <a href="reservation-management/reservations.php" class="btn btn-secondary">Reservations</a>
+                                    <a href="notification-management/notification-add.php" class="btn btn-secondary">Send Alert</a>
+                                    <a href="user-management/users.php" class="btn btn-secondary">Manage Users</a>
                                 <?php else: ?>
-                                    <a href="login.php" class="btn btn-primary">
-                                        Lot Manager Login
-                                    </a>
-                                    <a href="lot-management/lot-list.php" class="btn btn-secondary">
-                                        View Parking Lots
-                                    </a>
+                                    <a href="login.php" class="btn btn-primary">Lot Manager Login</a>
+                                    <a href="lot-management/lot-list.php" class="btn btn-secondary">View Parking Lots</a>
                                 <?php endif; ?>
                             </div>
                         </div>

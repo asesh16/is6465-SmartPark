@@ -1,18 +1,19 @@
 <?php
-// Shared reservation form fields (UC-RES-01 Create and UC-RES-03 Edit)
+// Shared reservation form fields (UC-RES-01 Create and UC-RES-03 Edit), include-only.
 // Before including, set:
-//   $formValues   - the six reservation fields (from sp_read_reservation_input)
-//   $currentLot   - (optional) the reservation's existing lot, selectable even if full
-//   $submitLabel  - text of the submit button, e.g. 'Review Reservation'
-//   $cancelUrl    - where the Cancel button goes
-// Uses $parkingLots and $validVehicleTypes from reservation-data.php
+//   $formValues     - the five reservation fields (from sp_read_reservation_input)
+//   $lotOptions     - rows from sp_lot_options() (lot dropdown)
+//   $vehicleOptions - rows from sp_driver_vehicles() (the driver's own vehicles)
+//   $currentLotId   - (optional) the reservation's existing lot, selectable even if full
+//   $submitLabel    - text of the submit button, e.g. 'Review Reservation'
+//   $cancelUrl      - where the Cancel button goes
 
 if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
     http_response_code(403);
     exit('Forbidden');
 }
 
-$currentLot = $currentLot ?? '';
+$currentLotId = $currentLotId ?? 0;
 
 // 30-minute time options from 12:00 AM to 11:30 PM
 $timeOptions = [];
@@ -24,25 +25,26 @@ for ($hour = 0; $hour < 24; $hour++) {
 ?>
 <div class="row">
 
-    <!-- Parking Lot -->
+    <!-- Parking Lot (from parking_lots; full lots are disabled) -->
     <div class="col-md-6 mb-3">
-        <label for="parking_lot" class="form-label">
+        <label for="lot_id" class="form-label">
             Select Parking Lot
         </label>
 
-        <select class="form-select" id="parking_lot" name="parking_lot" required>
+        <select class="form-select" id="lot_id" name="lot_id" required>
             <option value="">Choose a parking lot</option>
 
-            <?php foreach ($parkingLots as $lot): ?>
-                <?php $isFull = $lot['available_spots'] <= 0 && $lot['location'] !== $currentLot; ?>
+            <?php foreach ($lotOptions as $lot): ?>
+                <?php $isFull = (int) $lot['AvailableSpots'] <= 0 && (int) $lot['LotID'] !== (int) $currentLotId; ?>
                 <option
-                    value="<?= htmlspecialchars($lot['location'], ENT_QUOTES) ?>"
-                    data-rate="<?= number_format($lot['hourly_rate'], 2, '.', '') ?>"
-                    <?= $formValues['parking_lot'] === $lot['location'] ? 'selected' : '' ?>
+                    value="<?= (int) $lot['LotID'] ?>"
+                    data-rate="<?= h(number_format((float) $lot['HourlyRate'], 2, '.', '')) ?>"
+                    <?= $formValues['lot_id'] === (string) $lot['LotID'] ? 'selected' : '' ?>
                     <?= $isFull ? 'disabled' : '' ?>
                 >
-                    <?= htmlspecialchars($lot['location']) ?> -
-                    $<?= number_format($lot['hourly_rate'], 2) ?>/hour<?= $isFull ? ' (Full)' : '' ?>
+                    <?= h($lot['Name']) ?> -
+                    <?= $isFull ? 'Full' : (int) $lot['AvailableSpots'] . ' open' ?> -
+                    $<?= h(number_format((float) $lot['HourlyRate'], 2)) ?>/hour
                 </option>
             <?php endforeach; ?>
         </select>
@@ -59,7 +61,7 @@ for ($hour = 0; $hour < 24; $hour++) {
             class="form-control"
             id="reservation_date"
             name="reservation_date"
-            value="<?= htmlspecialchars($formValues['reservation_date'], ENT_QUOTES) ?>"
+            value="<?= h($formValues['reservation_date']) ?>"
             min="<?= date('Y-m-d') ?>"
             required
         >
@@ -78,7 +80,7 @@ for ($hour = 0; $hour < 24; $hour++) {
         <select class="form-select" id="start_time" name="start_time" required>
             <option value="">Select start time</option>
             <?php foreach ($timeOptions as $time): ?>
-                <option value="<?= $time ?>" <?= $formValues['start_time'] === $time ? 'selected' : '' ?>>
+                <option value="<?= h($time) ?>" <?= $formValues['start_time'] === $time ? 'selected' : '' ?>>
                     <?= date('g:i A', strtotime($time)) ?>
                 </option>
             <?php endforeach; ?>
@@ -94,45 +96,31 @@ for ($hour = 0; $hour < 24; $hour++) {
         <select class="form-select" id="end_time" name="end_time" required>
             <option value="">Select end time</option>
             <?php foreach ($timeOptions as $time): ?>
-                <option value="<?= $time ?>" <?= $formValues['end_time'] === $time ? 'selected' : '' ?>>
+                <option value="<?= h($time) ?>" <?= $formValues['end_time'] === $time ? 'selected' : '' ?>>
                     <?= date('g:i A', strtotime($time)) ?>
                 </option>
             <?php endforeach; ?>
         </select>
     </div>
 
-    <!-- License Plate -->
+    <!-- Vehicle (the driver's own vehicles only) -->
     <div class="col-md-6 mb-3">
-        <label for="vehicle_plate" class="form-label">
-            License Plate Number
+        <label for="vehicle_id" class="form-label">
+            Vehicle
         </label>
 
-        <input
-            type="text"
-            class="form-control"
-            id="vehicle_plate"
-            name="vehicle_plate"
-            placeholder="Example: ABC123"
-            maxlength="15"
-            value="<?= htmlspecialchars($formValues['vehicle_plate'], ENT_QUOTES) ?>"
-            required
-        >
-    </div>
-
-    <!-- Vehicle Type -->
-    <div class="col-md-6 mb-3">
-        <label for="vehicle_type" class="form-label">
-            Vehicle Type
-        </label>
-
-        <select class="form-select" id="vehicle_type" name="vehicle_type" required>
-            <option value="">Select vehicle type</option>
-            <?php foreach ($validVehicleTypes as $type): ?>
-                <option value="<?= $type ?>" <?= $formValues['vehicle_type'] === $type ? 'selected' : '' ?>>
-                    <?= $type ?>
+        <select class="form-select" id="vehicle_id" name="vehicle_id" required>
+            <option value="">Choose one of your vehicles</option>
+            <?php foreach ($vehicleOptions as $vehicle): ?>
+                <option value="<?= (int) $vehicle['VehicleID'] ?>" <?= $formValues['vehicle_id'] === (string) $vehicle['VehicleID'] ? 'selected' : '' ?>>
+                    <?= h($vehicle['LicensePlate']) ?> (<?= h(trim(($vehicle['Color'] ?? '') . ' ' . $vehicle['VehicleType'])) ?>)
                 </option>
             <?php endforeach; ?>
         </select>
+
+        <div class="form-text">
+            Not listed? <a href="../vehicle-management/vehicle-add.php?return=reservation">Add a vehicle</a>.
+        </div>
     </div>
 
 </div>
@@ -151,10 +139,10 @@ for ($hour = 0; $hour < 24; $hour++) {
 
     <div class="col-md-5 d-grid gap-2 align-content-center">
         <button type="submit" class="btn btn-primary">
-            <?= htmlspecialchars($submitLabel) ?>
+            <?= h($submitLabel) ?>
         </button>
 
-        <a href="<?= htmlspecialchars($cancelUrl, ENT_QUOTES) ?>" class="btn btn-secondary">
+        <a href="<?= h($cancelUrl) ?>" class="btn btn-secondary">
             Cancel
         </a>
     </div>
@@ -183,7 +171,7 @@ function updateFormattedDate() {
 
 // Update the Estimated Parking Cost box as the driver fills in the form
 function updateEstimatedCost() {
-    const lot = document.getElementById('parking_lot');
+    const lot = document.getElementById('lot_id');
     const start = document.getElementById('start_time').value;
     const end = document.getElementById('end_time').value;
     const costDisplay = document.getElementById('estimated-cost');
@@ -216,7 +204,7 @@ function updateEstimatedCost() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    ['parking_lot', 'start_time', 'end_time'].forEach(id => {
+    ['lot_id', 'start_time', 'end_time'].forEach(id => {
         document.getElementById(id).addEventListener('change', updateEstimatedCost);
     });
     document.getElementById('reservation_date').addEventListener('change', updateFormattedDate);

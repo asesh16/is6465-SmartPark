@@ -2,6 +2,11 @@
 // Shows validation errors on a full SmartPark page
 // instead of plain, unstyled HTML.
 
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+
 function sp_render_error_page($pageTitle, array $errors, $backUrl, $backLabel, $activePage)
 {
     http_response_code(400);

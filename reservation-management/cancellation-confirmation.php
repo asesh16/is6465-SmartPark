@@ -1,34 +1,27 @@
 <?php
 // UC-RES-04: Cancellation Confirmation
-// Display a successfully cancelled reservation
+// Shows a cancelled reservation (and its refund, if it was paid).
+// Only the driver who owns it may view it.
 
 require_once __DIR__ . '/../security/require-role.php';
 require_role(['driver']);
+require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/reservation-data.php';
 
-// Get the reservation ID from the URL
-$reservationId = $_GET['id'] ?? '';
+$reservationId = sp_parse_reservation_id($_GET['id'] ?? '');
 
-// Find the matching reservation
-$cancelledReservation = null;
-
-foreach ($reservations as $reservation) {
-    if ($reservation['id'] === $reservationId) {
-        $cancelledReservation = $reservation;
-        break;
-    }
+try {
+    $cancelledReservation = sp_load_reservation_or_deny($pdo, $reservationId, true);
+} catch (PDOException $exception) {
+    sp_log_db_error($exception);
+    $cancelledReservation = null;
 }
 
 // Only display this page for cancelled reservations
-if (
-    $cancelledReservation === null ||
-    $cancelledReservation['status'] !== 'Cancelled'
-) {
-    header('Location: reservations.php');
-    exit;
+if ($cancelledReservation === null || $cancelledReservation['Status'] !== 'Cancelled') {
+    sp_redirect('reservations.php');
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -51,80 +44,47 @@ $activePage = 'reservations';
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="container mt-5">
+<main class="container mt-5 mb-5">
 
     <div class="card shadow-sm">
         <div class="card-body text-center p-5">
 
-            <h1 class="mb-3">
-                Reservation Cancelled
-            </h1>
+            <h1 class="mb-3">Reservation Cancelled</h1>
 
-            <p class="lead">
-                Your parking reservation has been successfully cancelled.
-            </p>
+            <p class="lead">Your parking reservation has been successfully cancelled.</p>
 
-            <p class="text-muted">
-                This reservation will remain available in your reservation history.
-            </p>
+            <p class="text-muted">This reservation will remain available in your reservation history.</p>
 
             <hr>
 
             <h5>Reservation ID</h5>
+            <h3 class="mb-4"><?= h(sp_res_code($cancelledReservation['ReservationID'])) ?></h3>
 
-            <h3 class="mb-4">
-                <?= htmlspecialchars($cancelledReservation['id']) ?>
-            </h3>
+            <p><strong>Parking Lot:</strong> <?= h($cancelledReservation['LotName']) ?></p>
+            <p><strong>Date:</strong> <?= h(sp_fmt_date($cancelledReservation['ReservationDate'])) ?></p>
+            <p><strong>Start Time:</strong> <?= h(sp_fmt_time($cancelledReservation['StartTime'])) ?></p>
+            <p><strong>End Time:</strong> <?= h(sp_fmt_time($cancelledReservation['EndTime'])) ?></p>
+            <p><strong>License Plate:</strong> <?= h($cancelledReservation['LicensePlate']) ?></p>
+            <p><strong>Vehicle Type:</strong> <?= h($cancelledReservation['VehicleType']) ?></p>
+            <p><strong>Original Cost:</strong> $<?= h(number_format((float) $cancelledReservation['TotalCost'], 2)) ?></p>
 
-            <p>
-                <strong>Parking Lot:</strong>
-                <?= htmlspecialchars($cancelledReservation['lot']) ?>
-            </p>
+            <?php if ($cancelledReservation['PaymentStatus'] === 'Refunded'): ?>
+                <p><strong>Refund:</strong>
+                    $<?= h(number_format((float) $cancelledReservation['Amount'], 2)) ?>
+                    to your <?= h($cancelledReservation['PaymentMethod']) ?>
+                    (<?= h($cancelledReservation['TransactionRef']) ?>)</p>
+            <?php endif; ?>
 
-            <p>
-                <strong>Date:</strong>
-                <?= htmlspecialchars(date('F j, Y', strtotime($cancelledReservation['date']))) ?>
-            </p>
-
-            <p>
-                <strong>Start Time:</strong>
-                <?= htmlspecialchars(date('g:i A', strtotime($cancelledReservation['start_time']))) ?>
-            </p>
-
-            <p>
-                <strong>End Time:</strong>
-                <?= htmlspecialchars(date('g:i A', strtotime($cancelledReservation['end_time']))) ?>
-            </p>
-
-            <p>
-                <strong>License Plate:</strong>
-                <?= htmlspecialchars($cancelledReservation['vehicle_plate']) ?>
-            </p>
-
-            <p>
-                <strong>Vehicle Type:</strong>
-                <?= htmlspecialchars($cancelledReservation['vehicle_type']) ?>
-            </p>
-
-            <p>
-                <strong>Original Estimated Cost:</strong>
-                $<?= number_format($cancelledReservation['cost'], 2) ?>
-            </p>
-
-            <span class="badge bg-secondary mt-2 mb-4">
-                Cancelled
-            </span>
+            <span class="badge bg-secondary mt-2 mb-4">Cancelled</span>
 
             <div>
-                <a href="reservations.php" class="btn btn-primary">
-                    Back to My Reservations
-                </a>
+                <a href="reservations.php" class="btn btn-primary">Back to My Reservations</a>
             </div>
 
         </div>
     </div>
 
-</div>
+</main>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>
 
