@@ -5,6 +5,11 @@
 //   $activePage - home, find, reservations, lots, vehicles, users,
 //                 notifications, report, or login
 
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+
 require_once __DIR__ . '/session.php';
 
 $basePath = $basePath ?? '';
