@@ -43,6 +43,7 @@ function sp_nav_link($href, $label, $key, $activePage)
                 <?= sp_nav_link($basePath . 'lot-management/lot-list.php', 'Manage Lots', 'lots', $activePage) ?>
                 <?= sp_nav_link($basePath . 'lot-management/lot-list.php?mode=find', 'Find Parking', 'find', $activePage) ?>
                 <?= sp_nav_link($basePath . 'reservation-management/reservations.php', 'All Reservations', 'reservations', $activePage) ?>
+                <?= sp_nav_link($basePath . 'user-management/users.php', 'Manage Users', 'users', $activePage) ?>
             <?php else: ?>
                 <!-- Driver and visitor navigation (reservation wireframes) -->
                 <?= sp_nav_link($basePath . 'reservation-management/reservations.php', 'My Reservations', 'reservations', $activePage) ?>
