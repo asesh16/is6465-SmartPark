@@ -1,12 +1,17 @@
 <?php
 // UC-RES-04: Process Parking Reservation Cancellation (step 2 of 2: save)
 // Soft delete: the reservation is kept with Status = 'Cancelled'.
-// In ONE transaction we cancel the reservation and free its spot
-// (AvailableSpots + 1, never above TotalSpots).
+// In ONE transaction we:
+//   1. set the reservation's Status to 'Cancelled'
+//   2. mark its Completed payment as 'Refunded'
+//   3. free its spot (AvailableSpots + 1, never above TotalSpots)
+//   4. create a 'Cancellation' notification
+// If any step fails, everything is rolled back.
 
 require_once __DIR__ . '/../security/require-role.php';
 require_role(['driver']);
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/reservation-data.php';
 
 // Only accept cancellation requests submitted through POST
@@ -32,10 +37,30 @@ try {
     );
     $statement->execute([$reservationId, current_user_id()]);
 
-    // Only free a spot if this request actually cancelled the reservation
+    // Only continue if this request actually cancelled the reservation
+    // (protects against a double-submitted form)
     if ($statement->rowCount() === 1) {
+        // Refund the payment
+        $refund = $pdo->prepare(
+            'UPDATE payments SET PaymentStatus = \'Refunded\'
+             WHERE ReservationID = ? AND PaymentStatus = \'Completed\''
+        );
+        $refund->execute([$reservationId]);
+        $wasRefunded = $refund->rowCount() > 0;
+
+        // Free the spot, never going above TotalSpots
         $pdo->prepare('UPDATE parking_lots SET AvailableSpots = LEAST(AvailableSpots + 1, TotalSpots) WHERE LotID = ?')
             ->execute([(int) $reservation['LotID']]);
+
+        // Cancellation notification for the driver's inbox
+        create_notification(
+            $pdo,
+            $reservationId,
+            'Cancellation',
+            'Your reservation ' . sp_res_code($reservationId) . ' at ' . $reservation['LotName']
+                . ' on ' . date('M j, Y', strtotime($reservation['ReservationDate'])) . ' was cancelled.'
+                . ($wasRefunded ? ' A refund of $' . number_format((float) $reservation['TotalCost'], 2) . ' was issued.' : '')
+        );
     }
 
     $pdo->commit();

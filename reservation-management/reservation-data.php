@@ -256,6 +256,23 @@ function sp_validate_reservation(PDO $pdo, array $input, ?array $editing = null)
     ];
 }
 
+// Payment methods offered at checkout (matches payments.PaymentMethod).
+// SmartPark never collects or stores card numbers.
+const SP_PAYMENT_METHODS = ['Credit Card', 'Debit Card', 'Mobile Wallet'];
+
+// Simulated payment gateway: a unique reference like TXN-20261206-4821
+function sp_generate_transaction_ref(PDO $pdo): string
+{
+    $check = $pdo->prepare('SELECT 1 FROM payments WHERE TransactionRef = ?');
+
+    do {
+        $reference = 'TXN-' . date('Ymd') . '-' . random_int(1000, 9999);
+        $check->execute([$reference]);
+    } while ($check->fetchColumn() !== false);
+
+    return $reference;
+}
+
 // Hidden form fields that carry reservation details to the next step
 function sp_hidden_reservation_fields(array $input): string
 {

@@ -2,7 +2,8 @@
 // UC-RES-01: Reservation Summary (step 2 of 3: review)
 // Validates the form (date not in the past, end after start, lot not full,
 // vehicle belongs to the driver, no overlapping Confirmed reservation for
-// the same vehicle) and shows the total cost before the driver confirms.
+// the same vehicle) and shows the total cost and payment options before
+// the driver pays and confirms.
 
 require_once __DIR__ . '/../security/require-role.php';
 require_role(['driver']);
@@ -84,16 +85,41 @@ require __DIR__ . '/../includes/header.php';
         require __DIR__ . '/reservation-summary-card.php';
         ?>
 
-        <div class="d-flex flex-wrap gap-2 mt-4 mb-5">
+        <div class="mt-4 mb-5">
 
-            <form action="confirm-reservation.php" method="POST">
+            <form action="confirm-reservation.php" method="POST" class="w-100">
                 <?= csrf_field() ?>
                 <?= sp_hidden_reservation_fields($input) ?>
-                <button type="submit" class="btn btn-primary">Confirm Reservation</button>
+
+                <!-- Payment section (simulated gateway: no card numbers are collected) -->
+                <div class="card mb-3">
+                    <div class="card-header">Payment</div>
+                    <div class="card-body">
+                        <p class="mb-3">
+                            Amount due now: <strong>$<?= h(number_format($result['cost'], 2)) ?></strong>
+                        </p>
+                        <fieldset>
+                            <legend class="form-label fs-6">Payment Method</legend>
+                            <?php foreach (SP_PAYMENT_METHODS as $index => $method): ?>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="payment_method"
+                                           id="payment-<?= $index ?>" value="<?= h($method) ?>" required
+                                           <?= $index === 0 ? 'checked' : '' ?>>
+                                    <label class="form-check-label" for="payment-<?= $index ?>"><?= h($method) ?></label>
+                                </div>
+                            <?php endforeach; ?>
+                        </fieldset>
+                        <p class="form-text mt-3 mb-0">
+                            This is a class project: payment is simulated and no card details are collected or stored.
+                        </p>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Pay &amp; Confirm Reservation</button>
             </form>
 
             <!-- Back to Edit keeps the entered details -->
-            <form action="create-reservation.php" method="POST">
+            <form action="create-reservation.php" method="POST" class="mt-2">
                 <?= csrf_field() ?>
                 <?= sp_hidden_reservation_fields($input) ?>
                 <button type="submit" class="btn btn-secondary">Back to Edit</button>

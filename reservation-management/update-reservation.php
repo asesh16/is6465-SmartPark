@@ -2,6 +2,7 @@
 // UC-RES-03: Update Parking Reservation (step 3 of 3: save)
 // Validates again, then in ONE transaction:
 //   - updates the reservation (lot, vehicle, date, times, TotalCost)
+//   - updates the Completed payment's Amount to the new TotalCost
 //   - if the lot changed: frees a spot at the old lot and takes one at the new lot
 // The ReservationID and Confirmed status are kept.
 
@@ -59,6 +60,11 @@ try {
         $input['start_time'], $input['end_time'], $result['cost'],
         $reservationId, current_user_id(),
     ]);
+
+    // Keep the payment in step with the new total cost
+    $pdo->prepare(
+        'UPDATE payments SET Amount = ? WHERE ReservationID = ? AND PaymentStatus = \'Completed\''
+    )->execute([$result['cost'], $reservationId]);
 
     // Move the reserved spot from the old lot to the new lot
     if ($newLotId !== $oldLotId) {
