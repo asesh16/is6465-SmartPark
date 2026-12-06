@@ -1,14 +1,26 @@
 <?php
-// UC-LOT View Parking Lot Details
-// Shows one lot; Lot Managers can edit or delete it, Drivers can reserve it
+// UC-LOT View Parking Lot Details (Read one)
+// Loads one lot by LotID from parking_lots (JOIN users for the manager's name).
+// The lot's own manager can edit or delete it; drivers can reserve it.
 
 require_once __DIR__ . '/../security/require-role.php';
 require_role(['manager', 'driver']);
+require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/lot-data.php';
 
-// Find the lot from the ID in the URL
 $lotId = (int) ($_GET['lot_id'] ?? 0);
-$selectedLot = $parkingLots[$lotId] ?? null;
+$selectedLot = null;
+$pageError = '';
+
+try {
+    $selectedLot = sp_find_lot($pdo, $lotId);
+} catch (PDOException $exception) {
+    sp_log_db_error($exception);
+    $pageError = 'This parking lot could not be loaded right now. Please try again later.';
+}
+
+// Only the manager who owns the lot may edit or delete it
+$ownsLot = $selectedLot !== null && $isLotManager && (int) $selectedLot['ManagerID'] === current_user_id();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -34,7 +46,11 @@ require __DIR__ . '/../includes/header.php';
     <main class="container mt-5 mb-5">
         <h1>Parking Lot Details</h1>
 
-        <?php if ($selectedLot === null): ?>
+        <?php if ($pageError !== ''): ?>
+
+            <div class="alert alert-danger mt-4"><?= h($pageError) ?></div>
+
+        <?php elseif ($selectedLot === null): ?>
 
             <div class="alert alert-danger mt-4">
                 The selected parking lot could not be found.
@@ -44,32 +60,45 @@ require __DIR__ . '/../includes/header.php';
 
             <div class="card mt-4 mb-4" style="max-width: 720px;">
                 <div class="card-body">
-                    <h2><?= htmlspecialchars($selectedLot['location']) ?></h2>
+                    <h2><?= h($selectedLot['Name']) ?></h2>
 
                     <dl>
-                        <dt>Location</dt>
-                        <dd><?= htmlspecialchars($selectedLot['location']) ?></dd>
+                        <dt>Address</dt>
+                        <dd><?= h($selectedLot['Address']) ?></dd>
+
+                        <dt>Coordinates</dt>
+                        <dd>
+                            <?php if ($selectedLot['Latitude'] !== null && $selectedLot['Longitude'] !== null): ?>
+                                <?= h($selectedLot['Latitude']) ?>, <?= h($selectedLot['Longitude']) ?>
+                            <?php else: ?>
+                                <span class="text-muted">Not provided</span>
+                            <?php endif; ?>
+                        </dd>
 
                         <dt>Total Spots</dt>
-                        <dd><?= $selectedLot['total_spots'] ?></dd>
+                        <dd><?= h($selectedLot['TotalSpots']) ?></dd>
 
-                        <dt>Available spots</dt>
-                        <dd><?= $selectedLot['available_spots'] ?></dd>
+                        <dt>Available Spots</dt>
+                        <dd><?= h($selectedLot['AvailableSpots']) ?></dd>
 
-                        <dt>Hourly rate</dt>
-                        <dd>$<?= number_format($selectedLot['hourly_rate'], 2) ?></dd>
+                        <dt>Hourly Rate</dt>
+                        <dd>$<?= h(number_format((float) $selectedLot['HourlyRate'], 2)) ?></dd>
+
+                        <dt>Lot Manager</dt>
+                        <dd><?= h($selectedLot['ManagerName']) ?></dd>
+
+                        <dt>Last Updated</dt>
+                        <dd><?= h(date('F j, Y g:i A', strtotime($selectedLot['LastUpdated']))) ?></dd>
                     </dl>
 
                     <div class="d-flex flex-wrap gap-2">
-                        <?php if ($isLotManager): ?>
-                            <a href="lot-update.php?lot_id=<?= $selectedLot['id'] ?>" class="btn btn-warning">
-                                Edit Parking Lot
-                            </a>
-                            <a href="lot-delete.php?lot_id=<?= $selectedLot['id'] ?>" class="btn btn-danger">
-                                Delete Parking Lot
-                            </a>
-                        <?php elseif ($selectedLot['available_spots'] > 0): ?>
-                            <a href="../reservation-management/create-reservation.php?lot=<?= urlencode($selectedLot['location']) ?>" class="btn btn-success">
+                        <?php if ($ownsLot): ?>
+                            <a href="lot-update.php?lot_id=<?= (int) $selectedLot['LotID'] ?>" class="btn btn-warning">Edit Parking Lot</a>
+                            <a href="lot-delete.php?lot_id=<?= (int) $selectedLot['LotID'] ?>" class="btn btn-danger">Delete Parking Lot</a>
+                        <?php elseif ($isLotManager): ?>
+                            <span class="text-muted">This lot is managed by another Lot Manager.</span>
+                        <?php elseif ((int) $selectedLot['AvailableSpots'] > 0): ?>
+                            <a href="../reservation-management/create-reservation.php?lot_id=<?= (int) $selectedLot['LotID'] ?>" class="btn btn-success">
                                 Reserve a Spot Here
                             </a>
                         <?php else: ?>
@@ -81,7 +110,7 @@ require __DIR__ . '/../includes/header.php';
 
         <?php endif; ?>
 
-        <p><a href="lot-list.php">Back to parking lots</a></p>
+        <p><a href="lot-list.php<?= $isLotManager && !$ownsLot ? '?mode=find' : '' ?>">Back to parking lots</a></p>
     </main>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

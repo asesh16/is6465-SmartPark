@@ -1,47 +1,60 @@
 <?php
-// UC-LOT Add Parking Lot
-// Only Lot Managers may use this page
+// UC-LOT Add Parking Lot (Create)
+// Lot Managers only. Inserts a new row into parking_lots with
+// ManagerID = the logged-in manager. Lot names must be unique.
+
 require_once __DIR__ . '/../security/require-role.php';
 require_role(['manager']);
+require_once __DIR__ . '/../security/csrf.php';
+require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/lot-data.php';
 
-$location = '';
-$totalSpots = '';
-$hourlyRate = '';
+$formValues = sp_read_lot_input([]);
 $errors = [];
+$pageError = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    sp_require_csrf();
 
-    // Receive the submitted lot details
-    $location = trim($_POST['location'] ?? '');
-    $totalSpots = trim($_POST['total_spots'] ?? '');
-    $hourlyRate = trim($_POST['hourly_rate'] ?? '');
-
-    // Validate submitted values
-    $errors = sp_validate_lot($location, $totalSpots, $hourlyRate);
-
-    // Save the lot and show the updated lot list
-    if (empty($errors)) {
-        $newId = empty($_SESSION['lots']) ? 1 : max(array_keys($_SESSION['lots'])) + 1;
-
-        // A new lot starts with every spot available
-        $_SESSION['lots'][$newId] = [
-            'id' => $newId,
-            'location' => $location,
-            'total_spots' => (int) $totalSpots,
-            'available_spots' => (int) $totalSpots,
-            'hourly_rate' => round((float) $hourlyRate, 2)
-        ];
-
-        header('Location: lot-list.php?added=' . urlencode($location));
-        exit;
+    // Receive the submitted lot details. If Available Spots is left blank,
+    // a new lot starts with every spot available.
+    $formValues = sp_read_lot_input($_POST);
+    if ($formValues['available_spots'] === '') {
+        $formValues['available_spots'] = $formValues['total_spots'];
     }
-}
 
-// Bootstrap class and message for a field with an error
-function sp_field_class(array $errors, $field)
-{
-    return isset($errors[$field]) ? ' is-invalid' : '';
+    try {
+        $errors = sp_validate_lot($pdo, $formValues);
+
+        if (empty($errors)) {
+            $values = sp_lot_values($formValues);
+
+            $statement = $pdo->prepare(
+                'INSERT INTO parking_lots
+                    (ManagerID, Name, Address, Latitude, Longitude, TotalSpots, AvailableSpots, HourlyRate)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $statement->execute([
+                current_user_id(),
+                $values['name'],
+                $values['address'],
+                $values['latitude'],
+                $values['longitude'],
+                $values['total_spots'],
+                $values['available_spots'],
+                $values['hourly_rate'],
+            ]);
+
+            sp_redirect('lot-list.php?added=' . urlencode($values['name']));
+        }
+    } catch (PDOException $exception) {
+        if (sp_is_duplicate_error($exception)) {
+            $errors['name'] = 'A parking lot with this name already exists.';
+        } else {
+            sp_log_db_error($exception);
+            $pageError = 'The parking lot could not be saved right now. Please try again later.';
+        }
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -70,82 +83,16 @@ require __DIR__ . '/../includes/header.php';
         <div class="card mt-4" style="max-width: 720px;">
             <div class="card-body">
 
-                <?php if (!empty($errors)): ?>
-                    <div class="alert alert-danger">
-                        Please correct the highlighted fields.
-                    </div>
+                <?php if ($pageError !== ''): ?>
+                    <div class="alert alert-danger"><?= h($pageError) ?></div>
+                <?php elseif (!empty($errors)): ?>
+                    <div class="alert alert-danger">Please correct the highlighted fields.</div>
                 <?php endif; ?>
 
                 <form action="lot-add.php" method="POST" novalidate>
+                    <?= csrf_field() ?>
 
-                    <div class="mb-3">
-                        <label for="location" class="form-label">Location</label>
-                        <input
-                            id="location"
-                            name="location"
-                            type="text"
-                            class="form-control<?= sp_field_class($errors, 'location') ?>"
-                            maxlength="100"
-                            value="<?= htmlspecialchars($location, ENT_QUOTES) ?>"
-                            required
-                        >
-                        <?php if (isset($errors['location'])): ?>
-                            <div class="invalid-feedback"><?= htmlspecialchars($errors['location']) ?></div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="total-spots" class="form-label">Total Spots</label>
-                        <input
-                            id="total-spots"
-                            name="total_spots"
-                            type="number"
-                            class="form-control<?= sp_field_class($errors, 'total_spots') ?>"
-                            min="1"
-                            step="1"
-                            value="<?= htmlspecialchars($totalSpots, ENT_QUOTES) ?>"
-                            required
-                        >
-                        <?php if (isset($errors['total_spots'])): ?>
-                            <div class="invalid-feedback"><?= htmlspecialchars($errors['total_spots']) ?></div>
-                        <?php endif; ?>
-                    </div>
-
-                    <!-- Availability is managed by reservations, so it cannot be entered here. -->
-                    <div class="mb-3">
-                        <label for="available-spots" class="form-label">Available spots</label>
-                        <input
-                            id="available-spots"
-                            type="text"
-                            class="form-control"
-                            value="--"
-                            readonly
-                            aria-describedby="availability-note"
-                        >
-                        <div id="availability-note" class="form-text">
-                            This field updates as reservations are made. A new lot starts with all spots available.
-                        </div>
-                    </div>
-
-                    <div class="mb-4">
-                        <label for="hourly-rate" class="form-label">Hourly rate</label>
-                        <div class="input-group has-validation">
-                            <span class="input-group-text">$</span>
-                            <input
-                                id="hourly-rate"
-                                name="hourly_rate"
-                                type="number"
-                                class="form-control<?= sp_field_class($errors, 'hourly_rate') ?>"
-                                min="0"
-                                step="0.01"
-                                value="<?= htmlspecialchars($hourlyRate, ENT_QUOTES) ?>"
-                                required
-                            >
-                            <?php if (isset($errors['hourly_rate'])): ?>
-                                <div class="invalid-feedback"><?= htmlspecialchars($errors['hourly_rate']) ?></div>
-                            <?php endif; ?>
-                        </div>
-                    </div>
+                    <?php require __DIR__ . '/lot-form-fields.php'; ?>
 
                     <!-- Return to the lot list or save the new lot -->
                     <div class="d-flex flex-wrap gap-2">

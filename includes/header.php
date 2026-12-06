@@ -9,6 +9,11 @@ require_once __DIR__ . '/session.php';
 $basePath = $basePath ?? '';
 $activePage = $activePage ?? '';
 
+// Read the login state from the global scope so the header also works when
+// it is included from inside a function (e.g. the shared error pages)
+$currentUser = $GLOBALS['currentUser'] ?? null;
+$isLotManager = $GLOBALS['isLotManager'] ?? false;
+
 // Build a navigation link and mark the current page as active
 if (!function_exists('sp_nav_link')) {
 function sp_nav_link($href, $label, $key, $activePage)

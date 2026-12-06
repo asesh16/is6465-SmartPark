@@ -1,103 +1,111 @@
 <?php
-// SmartPark shared parking lot data
-// Used by the lot pages, the reservation pages, and the home page.
-// Lots are kept in the PHP session so Add, Update, and Delete work
-// until a database is connected.
+// SmartPark Parking Lot Management shared functions (include-only).
+// Lots now live in the parking_lots table. These helpers load one lot,
+// read the Add/Update form, and validate it on the server.
 
 if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
     http_response_code(403);
     exit('Forbidden');
 }
 
-require_once __DIR__ . '/../includes/session.php';
+require_once __DIR__ . '/../includes/helpers.php';
 
-// Initialize sample lots only once per session
-if (!isset($_SESSION['lots'])) {
-    $_SESSION['lots'] = [
-        1 => ['id' => 1, 'location' => 'Downtown Garage',    'total_spots' => 120, 'available_spots' => 42, 'hourly_rate' => 4.00],
-        2 => ['id' => 2, 'location' => 'Airport Lot B',      'total_spots' => 300, 'available_spots' => 8,  'hourly_rate' => 2.00],
-        3 => ['id' => 3, 'location' => 'Campus Lot 4',       'total_spots' => 65,  'available_spots' => 0,  'hourly_rate' => 5.50],
-        4 => ['id' => 4, 'location' => 'State Street Lot 2', 'total_spots' => 60,  'available_spots' => 33, 'hourly_rate' => 1.50],
-    ];
+// Load one parking lot (plus its manager's name) by LotID, or null if missing
+function sp_find_lot(PDO $pdo, int $lotId): ?array
+{
+    $statement = $pdo->prepare(
+        'SELECT l.*, u.Name AS ManagerName
+         FROM parking_lots l
+         JOIN users u ON u.UserID = l.ManagerID
+         WHERE l.LotID = ?'
+    );
+    $statement->execute([$lotId]);
+    $lot = $statement->fetch();
+
+    return $lot === false ? null : $lot;
 }
 
-// Make lots available to any page that includes this file
-$parkingLots = $_SESSION['lots'];
-
-// Find a lot's ID by its location name, or null if it does not exist
-function sp_find_lot_id($location)
+// Read the lot form fields from a submitted form (all trimmed strings)
+function sp_read_lot_input(array $source): array
 {
-    foreach ($_SESSION['lots'] as $id => $lot) {
-        if (strcasecmp($lot['location'], $location) === 0) {
-            return $id;
-        }
-    }
-    return null;
-}
+    $fields = ['name', 'address', 'latitude', 'longitude', 'total_spots', 'available_spots', 'hourly_rate'];
+    $input = [];
 
-// True when the named lot has no open spots
-function sp_lot_is_full($location)
-{
-    $id = sp_find_lot_id($location);
-    return $id !== null && $_SESSION['lots'][$id]['available_spots'] <= 0;
-}
-
-// Add (+1) or release (-1) open spots when reservations change,
-// keeping the count between 0 and the lot's total spots
-function sp_change_available_spots($location, $change)
-{
-    $id = sp_find_lot_id($location);
-
-    if ($id === null) {
-        return;
+    foreach ($fields as $field) {
+        $input[$field] = is_string($source[$field] ?? null) ? trim($source[$field]) : '';
     }
 
-    $lot = $_SESSION['lots'][$id];
-    $newCount = $lot['available_spots'] + $change;
-    $newCount = max(0, min($lot['total_spots'], $newCount));
-
-    $_SESSION['lots'][$id]['available_spots'] = $newCount;
+    return $input;
 }
 
-// Number of Confirmed reservations at a lot (used before deleting a lot)
-function sp_active_reservation_count($location)
-{
-    $count = 0;
-
-    foreach ($_SESSION['reservations'] ?? [] as $reservation) {
-        if ($reservation['lot'] === $location && $reservation['status'] === 'Confirmed') {
-            $count++;
-        }
-    }
-
-    return $count;
-}
-
-// Check the Add / Update lot form. Returns field => message errors.
-function sp_validate_lot($location, $totalSpots, $hourlyRate, $editingId = null)
+// Validate the Add / Update lot form. Returns field => message errors.
+// $editingId is the lot being edited, so its own name is not a "duplicate".
+function sp_validate_lot(PDO $pdo, array $input, ?int $editingId = null): array
 {
     $errors = [];
 
-    if ($location === '') {
-        $errors['location'] = 'Please enter the lot location.';
-    } elseif (strlen($location) > 100) {
-        $errors['location'] = 'Location cannot exceed 100 characters.';
+    // Name: required, max 100 characters, unique across all lots
+    if ($input['name'] === '') {
+        $errors['name'] = 'Please enter the lot name.';
+    } elseif (mb_strlen($input['name']) > 100) {
+        $errors['name'] = 'Name cannot exceed 100 characters.';
     } else {
-        $existingId = sp_find_lot_id($location);
-        if ($existingId !== null && $existingId !== $editingId) {
-            $errors['location'] = 'A parking lot with this location already exists.';
+        $statement = $pdo->prepare('SELECT LotID FROM parking_lots WHERE Name = ? AND LotID <> ?');
+        $statement->execute([$input['name'], $editingId ?? 0]);
+        if ($statement->fetch() !== false) {
+            $errors['name'] = 'A parking lot with this name already exists.';
         }
     }
 
-    if ($totalSpots === '' || filter_var($totalSpots, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+    // Address: required, max 255 characters
+    if ($input['address'] === '') {
+        $errors['address'] = 'Please enter the street address.';
+    } elseif (mb_strlen($input['address']) > 255) {
+        $errors['address'] = 'Address cannot exceed 255 characters.';
+    }
+
+    // Latitude / Longitude: optional, but must be valid coordinates if entered
+    if ($input['latitude'] !== '' && (!is_numeric($input['latitude']) || abs((float) $input['latitude']) > 90)) {
+        $errors['latitude'] = 'Latitude must be a number between -90 and 90.';
+    }
+    if ($input['longitude'] !== '' && (!is_numeric($input['longitude']) || abs((float) $input['longitude']) > 180)) {
+        $errors['longitude'] = 'Longitude must be a number between -180 and 180.';
+    }
+
+    // Total spots: whole number of at least 1
+    $total = filter_var($input['total_spots'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
+    if ($total === false) {
         $errors['total_spots'] = 'Total spots must be a whole number of at least 1.';
     }
 
-    if ($hourlyRate === '' || !is_numeric($hourlyRate) || (float) $hourlyRate < 0) {
+    // Available spots: whole number between 0 and Total spots
+    $available = filter_var($input['available_spots'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    if ($available === false) {
+        $errors['available_spots'] = 'Available spots must be a whole number of 0 or more.';
+    } elseif ($total !== false && $available > $total) {
+        $errors['available_spots'] = 'Available spots must be between 0 and the total spots (' . $total . ').';
+    }
+
+    // Hourly rate: 0.00 to 999.99
+    if ($input['hourly_rate'] === '' || !is_numeric($input['hourly_rate']) || (float) $input['hourly_rate'] < 0) {
         $errors['hourly_rate'] = 'Hourly rate must be 0 or more.';
-    } elseif ((float) $hourlyRate > 999.99) {
+    } elseif ((float) $input['hourly_rate'] > 999.99) {
         $errors['hourly_rate'] = 'Hourly rate cannot exceed $999.99.';
     }
 
     return $errors;
+}
+
+// Convert validated form input into the values saved in parking_lots
+function sp_lot_values(array $input): array
+{
+    return [
+        'name' => $input['name'],
+        'address' => $input['address'],
+        'latitude' => $input['latitude'] === '' ? null : round((float) $input['latitude'], 6),
+        'longitude' => $input['longitude'] === '' ? null : round((float) $input['longitude'], 6),
+        'total_spots' => (int) $input['total_spots'],
+        'available_spots' => (int) $input['available_spots'],
+        'hourly_rate' => round((float) $input['hourly_rate'], 2),
+    ];
 }

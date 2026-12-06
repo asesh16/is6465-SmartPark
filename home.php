@@ -3,7 +3,26 @@
 // Entry point for Drivers and Lot Managers
 
 require_once __DIR__ . '/includes/session.php';
-require_once __DIR__ . '/lot-management/lot-data.php';
+require_once __DIR__ . '/includes/helpers.php';
+
+// Availability preview: the first 5 lots from the parking_lots table.
+// The home page is public, so a database problem only hides the preview.
+$previewLots = [];
+$previewError = false;
+
+try {
+    $statement = sp_pdo()->prepare(
+        'SELECT LotID, Name, TotalSpots, AvailableSpots, HourlyRate
+         FROM parking_lots
+         ORDER BY LotID
+         LIMIT 5'
+    );
+    $statement->execute();
+    $previewLots = $statement->fetchAll();
+} catch (PDOException $exception) {
+    sp_log_db_error($exception);
+    $previewError = true;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -58,36 +77,39 @@ require __DIR__ . '/includes/header.php';
                     </div>
                 </div>
 
-                <!-- Sample availability preview (same sample lots as the lot list) -->
+                <!-- Live availability preview (first lots from the database) -->
                 <div class="col-lg-6">
                     <div class="card sp-availability-card">
                         <div class="card-header d-flex justify-content-between align-items-center">
                             <span>Parking Availability</span>
-                            <span class="sp-live-dot">Sample data</span>
+                            <span class="sp-live-dot">Live data</span>
                         </div>
 
                         <ul class="list-group list-group-flush">
-                            <?php foreach ($parkingLots as $lot): ?>
+                            <?php if ($previewError): ?>
+                                <li class="list-group-item sp-lot-row">Availability is unavailable right now.</li>
+                            <?php endif; ?>
+                            <?php foreach ($previewLots as $lot): ?>
+                                <?php
+                                $open = (int) $lot['AvailableSpots'];
+                                $total = (int) $lot['TotalSpots'];
+                                ?>
                                 <li class="list-group-item sp-lot-row">
                                     <div>
-                                        <a href="lot-management/lot-details.php?lot_id=<?= $lot['id'] ?>" class="sp-lot-name">
-                                            <?= htmlspecialchars($lot['location']) ?>
+                                        <a href="lot-management/lot-details.php?lot_id=<?= (int) $lot['LotID'] ?>" class="sp-lot-name">
+                                            <?= h($lot['Name']) ?>
                                         </a>
                                         <small class="d-block">
-                                            $<?= number_format($lot['hourly_rate'], 2) ?> per hour
+                                            $<?= h(number_format((float) $lot['HourlyRate'], 2)) ?> per hour
                                         </small>
                                     </div>
 
-                                    <?php if ($lot['available_spots'] === 0): ?>
+                                    <?php if ($open === 0): ?>
                                         <span class="badge sp-badge-full">Full</span>
-                                    <?php elseif ($lot['available_spots'] / $lot['total_spots'] < 0.1): ?>
-                                        <span class="badge sp-badge-low">
-                                            <?= $lot['available_spots'] ?> of <?= $lot['total_spots'] ?> open
-                                        </span>
+                                    <?php elseif ($total > 0 && $open / $total < 0.1): ?>
+                                        <span class="badge sp-badge-low"><?= $open ?> of <?= $total ?> open</span>
                                     <?php else: ?>
-                                        <span class="badge sp-badge-open">
-                                            <?= $lot['available_spots'] ?> of <?= $lot['total_spots'] ?> open
-                                        </span>
+                                        <span class="badge sp-badge-open"><?= $open ?> of <?= $total ?> open</span>
                                     <?php endif; ?>
                                 </li>
                             <?php endforeach; ?>

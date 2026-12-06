@@ -13,8 +13,41 @@ require_once __DIR__ . '/../includes/session.php';
 // TODO: Once reservations use the database, filter driver rows by UserID = current_user_id();
 // managers may see all rows.
 
-// Parking lots and hourly rates come from Parking Lot Management
-require_once __DIR__ . '/../lot-management/lot-data.php';
+// TEMPORARY (until reservations move to the database in Task 4):
+// parking lots now come from the parking_lots table, shaped like the old
+// session array so the session-based reservation pages keep working.
+require_once __DIR__ . '/../includes/helpers.php';
+
+$parkingLots = [];
+try {
+    foreach (sp_pdo()->query('SELECT LotID, Name, TotalSpots, AvailableSpots, HourlyRate FROM parking_lots ORDER BY Name') as $row) {
+        $parkingLots[(int) $row['LotID']] = [
+            'id' => (int) $row['LotID'],
+            'location' => $row['Name'],
+            'total_spots' => (int) $row['TotalSpots'],
+            'available_spots' => (int) $row['AvailableSpots'],
+            'hourly_rate' => (float) $row['HourlyRate'],
+        ];
+    }
+} catch (PDOException $exception) {
+    sp_log_db_error($exception);
+}
+
+function sp_lot_is_full($location)
+{
+    global $parkingLots;
+    foreach ($parkingLots as $lot) {
+        if ($lot['location'] === $location) {
+            return $lot['available_spots'] <= 0;
+        }
+    }
+    return false;
+}
+
+// Session reservations no longer change database lot counts (Task 4 does this in SQL)
+function sp_change_available_spots($location, $change)
+{
+}
 
 // Initialize sample reservations only once per session
 if (!isset($_SESSION['reservations'])) {
